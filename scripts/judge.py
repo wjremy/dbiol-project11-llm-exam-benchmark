@@ -4,7 +4,6 @@ from __future__ import annotations
 import base64
 import dataclasses
 import hashlib
-import json
 import os
 import re
 import sys
@@ -20,8 +19,6 @@ import pymupdf  # noqa: E402
 import score_exams as se  # noqa: E402
 from exam_common import ExamError, output_schema, strict_loads, validate_result  # noqa: E402
 
-# Repo-root .env first; score_exams later loads <workspace>/.env with override=False,
-# so values set here (or exported in the shell) win.
 load_dotenv(ROOT / ".env", override=False)
 PAGE_DPI = int(os.getenv("JUDGE_PAGE_DPI", "150"))
 ADAPTER_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
@@ -46,7 +43,6 @@ def delete_file(client, identifier):
 
 
 def extract_json(text: str) -> str:
-    # Some models wrap JSON in <think> blocks or ``` fences despite response_format.
     text = re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
     fence = re.match(r"^```(?:json)?\s*(.*?)\s*```$", text, flags=re.S)
     return fence.group(1) if fence else text
@@ -77,8 +73,6 @@ def call_model(client, config, options, prompt, rubric_parts, exam_parts):
                        "name": "exam_grade", "strict": True, "schema": output_schema(config)}})
     if options.effort:
         request["reasoning_effort"] = options.effort
-    # Stream: Swiss AI's gateway returns 504 on long non-streaming requests (seen with
-    # Qwen3.5 on a 19-page exam); streaming keeps the connection alive.
     request.update(stream=True, stream_options={"include_usage": True})
     print(f"  Sending {len(rubric_parts)} rubric + {len(exam_parts)} exam page images; waiting (streaming)...", flush=True)
     start = time.monotonic()
@@ -113,7 +107,6 @@ _toolkit_settings = se.settings
 
 
 def settings(root):
-    # The toolkit only accepts files|inline; validate with "inline", then mark ours.
     os.environ["SCORING_PDF_TRANSPORT"] = "inline"
     base = _toolkit_settings(root)
     return ChatImageSettings(**{f.name: getattr(base, f.name) for f in dataclasses.fields(base)

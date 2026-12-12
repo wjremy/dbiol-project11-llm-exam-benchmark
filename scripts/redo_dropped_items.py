@@ -51,7 +51,7 @@ def main():
     out_f = exam.parent / "solution_redo_dropped.json"
     if out_f.exists():
         raise SystemExit(f"{out_f.name} exists already: the redo runs once only")
-    man = json.loads((ws / "rubric_manifest.draft_key.json").read_text(encoding="utf-8"))  # built from the exam only
+    man = json.loads((ws / "rubric_manifest.draft_key.json").read_text(encoding="utf-8"))
     items = [i for i in man["items"] if i["rubric_item"] in args.items]
     if len(items) != len(args.items):
         raise SystemExit("item label(s) not found in rubric_manifest.draft_key.json")
@@ -61,7 +61,7 @@ def main():
     images = page_images(exam, 150)
     content = lambda txt: [{"type": "text", "text": "The exam pages follow as images."}] + images + [{"type": "text", "text": txt}]
 
-    part_f = out_f.with_suffix(".partial.json")  # drafts saved as they finish, so a dropped connection loses nothing
+    part_f = out_f.with_suffix(".partial.json")
     part = json.loads(part_f.read_text(encoding="utf-8")) if part_f.exists() else {}
     for key, model, name in (("A", FIRST, "Qwen3.5-397B"), ("B", KIMI, "Kimi K3.1 Pro")):
         if key not in part:

@@ -1,4 +1,3 @@
-# Our own harness dependencies (toolkit deps come from toolkit/requirements.txt).
-# Installed together by scripts/setup_env.py.
-pymupdf>=1.24,<2   # render exam PDF pages to images (Swiss AI accepts images, not PDFs)
+pymupdf>=1.24,<2
 numpy>=1.26,<3
+matplotlib>=3.8

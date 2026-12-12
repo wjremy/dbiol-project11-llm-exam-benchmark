@@ -75,7 +75,7 @@ def copy_rubric(src: Path, dst: Path) -> None:
     doc = pymupdf.open(src)
     links = sum(len(page.get_links()) for page in doc)
     if links or any(page.first_annot for page in doc):
-        for page in doc:  # hyperlinks (e.g. page footers) are not visible content
+        for page in doc:
             for link in page.get_links():
                 page.delete_link(link)
         doc.bake(annots=True, widgets=True)
@@ -90,7 +90,7 @@ def score_policy(max_points: float, answer_only: bool, subparts: int) -> dict:
     if answer_only and subparts > 1 and (max_points / subparts * 2).is_integer():
         step = max_points / subparts
         return {"score_mode": "step", "score_step": step}
-    if float(max_points * 2).is_integer():  # float(): int.is_integer() only exists from Python 3.12
+    if float(max_points * 2).is_integer():
         return {"score_mode": "step", "score_step": 0.5}
     return {"score_mode": "continuous"}
 

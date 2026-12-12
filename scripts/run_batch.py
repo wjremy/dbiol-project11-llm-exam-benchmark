@@ -10,38 +10,30 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from harness import RETRIEVAL, STRATEGIES  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
 PY = sys.executable
 WS = ROOT / "data/workspaces"
 EXAM_DIRS = ROOT / "data/exams"
 
-# Short name -> Swiss AI model id. Exam pages are sent as images, except for TEXT_ONLY models (exam text layer).
-# 2026-11-21 restart (official exams): test-takers Mistral Small 3.2, Apertus 70B, GLM-5.3 Flash, DeepSeek V4.1 Flash
-# (Qwen3.8 dropped as a test-taker because it is the judge; its baseline sheets stay unused). Full
-# GLM-5.3 is text-only on Swiss AI ("not a multimodal model", 2026-11-21), so the image-reading Flash is used.
-# The one GLM-drafted key's exam is not in the official set. Qwen3.8 is also the judge: report it with that caveat.
 MODELS = {
     "qwen38": "SwissAI-Research/Qwen/Qwen3.8-27B",
     "glm": "CSCS-Inference/zai-org/GLM-5.3-Flash",
     "gemma": "CSCS-Inference/google/gemma-4-31B-it",
-    "deepseek": "RCP-AIaaS/deepseek-ai/DeepSeek-V4.1-Flash-1017",  # renamed by Swiss AI (old id returns 503 since ~6 Nov; found 2026-11-21)
+    "deepseek": "RCP-AIaaS/deepseek-ai/DeepSeek-V4.1-Flash-1017",
     "kimi": "CSCS-Inference/moonshotai/Kimi-K2.7-Code",
     "mistral": "RCP-AIaaS/mistralai/Mistral-Small-3.2-24B-Instruct-2506",
     "qwen36": "RCP-AIaaS/Qwen/Qwen3.6-35B-A3B",
-    # Swiss open model (EPFL/ETH/CSCS). Id verified 2026-11-05 (check_swissai.py). A "-thinking" variant also exists;
-    # override with APERTUS_MODEL in .env.
     "apertus": os.getenv("APERTUS_MODEL", "CSCS-Inference/swiss-ai/Apertus-v1.5-70B"),
 }
-# Models without image input get answer_exam.py --text (scanned exams without a text layer can't be used).
-# Empty for now: Apertus v1.5 reads images (synthetic image test, 2026-11-05), so it gets page images like the others.
 TEXT_ONLY: set[str] = set()
-DEFAULT_TEST_TAKERS = ["mistral", "apertus", "glm", "deepseek"]  # 2026-11-21: Qwen3.8 out (it is the judge), DeepSeek back
-# Judges (see docs/PROJECT_LOG.md "Decisions"). Output goes to <workspace>/evals_<tag>. "qwen38" is the main judge.
+DEFAULT_TEST_TAKERS = ["mistral", "apertus", "glm", "deepseek"]
 _COMMON = {"OPENAI_TIMEOUT_SECONDS": "1800", "SCORING_MAX_RETRIES": "1", "JUDGE_PAGE_DPI": "120"}
 JUDGES = {
     "qwen38": {"OPENAI_MODEL": "SwissAI-Research/Qwen/Qwen3.8-27B", "OPENAI_REASONING_EFFORT": "medium",
                "OPENAI_MAX_OUTPUT_TOKENS": "48000", **_COMMON},
-    # Same settings as qwen38, separate folder: repeat runs to average out judge noise (~4 points on identical answers).
     "qwen38r2": {"OPENAI_MODEL": "SwissAI-Research/Qwen/Qwen3.8-27B", "OPENAI_REASONING_EFFORT": "medium",
                  "OPENAI_MAX_OUTPUT_TOKENS": "48000", **_COMMON},
     "qwen38r3": {"OPENAI_MODEL": "SwissAI-Research/Qwen/Qwen3.8-27B", "OPENAI_REASONING_EFFORT": "medium",
@@ -49,17 +41,9 @@ JUDGES = {
     "qwen36": {"OPENAI_MODEL": "RCP-AIaaS/Qwen/Qwen3.6-35B-A3B", "OPENAI_REASONING_EFFORT": "medium",
                "OPENAI_MAX_OUTPUT_TOKENS": "48000", **_COMMON},
 }
-# Textbook corpora for --strategy pq_textbook (2026-11-23): course-listed textbook (Proteins and Lipids: Berg/Tymoczko/
-# Stryer, German edition "Biochemie"). Add related textbooks as separate corpora so results stay separable by source.
-TEXTBOOKS = {"bio_proteins_and_lipids_": "textbook_proteins_and_lipids",  # Stryer Biochemie (course-listed)
-             # 2026-11-24, open textbooks (related, not course-listed): Wong "Cells: Molecules and Mechanisms";
-             # Nickle & Barrette-Ng "Online Open Genetics". Leak check: 0 overlaps.
+TEXTBOOKS = {"bio_proteins_and_lipids_": "textbook_proteins_and_lipids",
              "bio_cellular_biochemistry_": "textbook_cellular_biochemistry",
              "bio_concepts_in_modern_genetics_": "textbook_genetics"}
-# Course-material corpora for --strategy rag --corpus auto (workspace-name prefix -> data/corpus/<name>).
-# Built with scripts/build_corpus_index.py; checked for copied exam text (see PROJECT_LOG).
-CORPORA = {"bio_biochemie_": "biochemie", "bio_cellular_biochemistry_": "cellular_biochemistry",
-           "bio_concepts_in_modern_genetics_": "concepts_in_modern_genetics"}
 STATUS = re.compile(r"waiting \d+s|Sending|Response received|FAILED|ERROR|Error|Traceback|chars in|Scored|Skipp|Unusable|finish_reason|Timeout|Gateway|Preflight|changed request|output-dir|pending", re.I)
 
 
@@ -68,12 +52,11 @@ def exam_pdf(ws: Path) -> Path:
         if (ws / "build_report.json").exists() else None
     if src:
         return ROOT / src
-    # hand-built workspace: <workspace>
     return EXAM_DIRS / "<course>/<exam>/exam.pdf"
 
 
-MIN_SHEET_CHARS = 300  # an answer sheet shorter than this is a failed try (empty stream), not a 0% answer
-FAILED_PROBLEM = "(no answer: request failed)"  # harness.py per_question* line for a problem whose request failed
+MIN_SHEET_CHARS = 300
+FAILED_PROBLEM = "(no answer: request failed)"
 
 
 def answered(ws: Path, name: str) -> bool:
@@ -125,7 +108,7 @@ def run(cmd: list[str], log: Path, env: dict | None = None) -> int:
                        encoding="utf-8", errors="replace")
     out = (p.stdout + p.stderr).splitlines()
     lines = [l[:300] for l in out if STATUS.search(l) and "HUMAN REVIEW" not in l]
-    if p.returncode and not cmd[1].endswith("judge.py"):  # test-taker output has no solution content
+    if p.returncode and not cmd[1].endswith("judge.py"):
         lines += [l[:300] for l in out[-4:]]
     log.write_text("\n".join(lines + [f"exit={p.returncode}"]) + "\n", encoding="utf-8")
     return p.returncode
@@ -140,9 +123,9 @@ def main():
     ap.add_argument("--models", nargs="+", default=DEFAULT_TEST_TAKERS, choices=list(MODELS), help="test-takers")
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--judge", default="qwen38", choices=list(JUDGES))
-    ap.add_argument("--strategy", choices=["reflect", "review", "text", "tiles", "hires", "hires_text", "rag", "per_question", "per_question_review", "pq_prompt", "pq_rag", "pq_textbook", "pq_parallel", "pq_revision", "pq_mixture", "pq_debate", "pq_wiki"], help="harness phase: strategy for scripts/harness.py")
-    ap.add_argument("--corpus", help="harness phase, rag: corpus index folder, or auto (per course, see CORPORA)")
-    ap.add_argument("--retrieval", choices=["page", "problem"], default="page", help="harness phase, pq_rag/pq_textbook/pq_wiki: per-page (shared) or per-problem excerpts (sheet name gets _pp)")
+    ap.add_argument("--strategy", choices=STRATEGIES, help="harness phase")
+    ap.add_argument("--corpus", help="harness phase: corpus index folder")
+    ap.add_argument("--retrieval", choices=["page", "problem"], default="page", help="harness phase: shared or per-problem excerpts")
     ap.add_argument("--samples", type=int, default=1, help="answer/harness: number of independent samples (1..N)")
     ap.add_argument("--max-tokens", type=int, default=64000, help="test-taker output cap (reasoning models think first)")
     args = ap.parse_args()
@@ -171,27 +154,22 @@ def main():
         for e in exams:
             for m in args.models:
                 for k in range(1, args.samples + 1):
-                    pp = "_pp" if args.retrieval == "problem" and args.strategy in ("pq_rag", "pq_textbook", "pq_wiki") else ""
+                    pp = "_pp" if args.retrieval == "problem" and args.strategy in RETRIEVAL else ""
                     name = MODELS[m].split("/")[-1] + "__" + args.strategy + pp + (f"_s{k}" if k > 1 else "")
                     if answered(WS / e, name):
                         continue
                     cmd = [PY, "scripts/harness.py", "--strategy", args.strategy, "--exam", str(exam_pdf(WS / e)),
                            "--model", MODELS[m], "--out", str(WS / e / "RawExams"), "--max-tokens", str(args.max_tokens),
                            "--sample", str(k), "--retrieval", args.retrieval]
-                    if args.strategy == "pq_mixture":  # partner: DeepSeek (strongest test-taker); for DeepSeek itself, GLM
+                    if args.strategy == "pq_mixture":
                         cmd += ["--partner", MODELS["glm" if m == "deepseek" else "deepseek"]]
-                    if args.strategy == "pq_textbook":  # textbook corpora per course (data/corpus/textbook_*)
+                    if args.strategy == "pq_textbook":
                         book = next((c for pre, c in TEXTBOOKS.items() if e.startswith(pre)), None)
                         if book is None:
-                            continue  # no textbook for this course
+                            continue
                         cmd += ["--corpus", str(ROOT / "data/corpus" / book)]
-                    elif args.strategy == "pq_wiki":  # offline Wikipedia library, same for every course
+                    elif args.strategy == "pq_wiki":
                         cmd += ["--corpus", str(ROOT / "data/corpus/wikipedia_bio")]
-                    elif args.corpus == "auto":
-                        hit = next((c for pre, c in CORPORA.items() if e.startswith(pre)), None)
-                        if hit is None:
-                            continue  # no course material for this course
-                        cmd += ["--corpus", str(ROOT / "data/corpus" / hit)]
                     elif args.corpus:
                         cmd += ["--corpus", args.corpus]
                     jobs.append((cmd, logs / f"harness_{args.strategy}{pp}_{e}_{m}_s{k}.log", None, f"{e} {m} {args.strategy}{pp} s{k}"))

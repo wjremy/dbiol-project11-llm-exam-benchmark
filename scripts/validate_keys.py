@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 WS = ROOT / "data/workspaces"
 SHEETS = "evals_keycheck_sheets"
 KEYS = ("key_a", "key_b", "key_merged")
-MIN_DRAFT_BYTES = 3000  # a whole-exam key is far longer; shorter means the stream was cut
+MIN_DRAFT_BYTES = 3000
 
 
 def exam_dir(ws: Path) -> Path:
@@ -27,7 +27,7 @@ def exam_dir(ws: Path) -> Path:
 
 
 def official(ws: Path) -> bool:
-    return json.loads((ws / "build_report.json").read_text(encoding="utf-8")).get("reference", "official") == "official"  # built before 11-06: no field, official
+    return json.loads((ws / "build_report.json").read_text(encoding="utf-8")).get("reference", "official") == "official"
 
 
 def sheets(ws: Path) -> list[str]:
@@ -72,8 +72,6 @@ def main():
         with ThreadPoolExecutor(args.workers) as pool:
             for f, t in [(pool.submit(run, c, l), t) for c, l, t in jobs]:
                 print(f"{t}: exit={f.result()}", flush=True)
-        # A draft cut short still exits 0 (2026-12-11: 1 page, ~1000 chars). Move such drafts aside (unread) so a
-        # rerun drafts them again; the size is the only thing looked at.
         for e in exams:
             d = exam_dir(WS / e)
             md = d / "solution_ai_draft.md"

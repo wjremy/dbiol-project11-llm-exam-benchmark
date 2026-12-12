@@ -18,11 +18,8 @@ from compare_strategies import scores  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "data/runs/figures"
 BASE = "per_question"
-# Pseudo-strategy (2026-12-12, Wesley): mixture score minus the PARTNER's baseline (DeepSeek; for DeepSeek: GLM),
-# i.e. is the pair better than just using the stronger model? Drawn as triangles in the partner's colour.
 VS_PARTNER = "pq_mixture@partner"
 PARTNER_MARKERS = {"official_tuning": "^", "official_heldout": "v"}
-# Fixed order and colour per model (Okabe-Ito, colour-blind safe); colour follows the model in every figure.
 MODELS = [("DeepSeek-V4.1-Flash-1017", "DeepSeek V4.1 Flash", "#0072B2"),
           ("GLM-5.3-Flash", "GLM-5.3 Flash", "#009E73"),
           ("Mistral-Small-3.2-24B-Instruct-2506", "Mistral Small 3.2", "#E69F00"),
@@ -36,9 +33,9 @@ RETRIEVAL = [("pq_textbook", "Textbook, per page"), ("pq_textbook_pp", "Textbook
 SPLITS = [("official_tuning", "Tuning (10 exams)", "o"), ("official_heldout", "Held-out (4 exams)", "D")]
 INK, MUTED, GRID = "#1f2933", "#616e7c", "#d9dee3"
 SHORT = {"DeepSeek V4.1 Flash": "DeepSeek\nV4.1 Flash", "GLM-5.3 Flash": "GLM-5.3\nFlash",
-         "Mistral Small 3.2": "Mistral\nSmall 3.2", "Apertus 70B": "Apertus\n70B"}  # poster labels
-REPORT = False  # --report: like the poster figures (no title/footnote, value labels) but all 4 models, names *_report
-POSTER = False  # --poster: large fonts, no title or footnote (the poster caption carries them), names *_poster
+         "Mistral Small 3.2": "Mistral\nSmall 3.2", "Apertus 70B": "Apertus\n70B"}
+REPORT = False
+POSTER = False
 
 plt.rcParams.update({"font.family": "sans-serif", "font.size": 13, "axes.edgecolor": MUTED, "axes.labelcolor": INK,
                      "xtick.color": MUTED, "ytick.color": INK, "axes.spines.top": False, "axes.spines.right": False,
@@ -100,9 +97,7 @@ def fig_scores(data):
 
 
 def fig_effect(data, strategies, name, title, note):
-    # Poster: only the two weak models (DeepSeek/GLM sit at the ceiling, every effect ~0; said in the caption)
     models = MODELS[2:] if POSTER else MODELS
-    # Poster: one column of the 4-column template, so the two models are stacked (shared x axis)
     fig, axes = (plt.subplots(len(models), 1, figsize=(13, 2 * (0.72 * len(strategies) + 1.0)), sharex=True) if POSTER
                  else plt.subplots(1, len(models), figsize=(20, 0.95 * len(strategies) + 3) if REPORT
                                    else (15, 0.55 * len(strategies) + 2.2), sharey=True))
@@ -129,7 +124,7 @@ def fig_effect(data, strategies, name, title, note):
                 ax.plot([lo, hi], [yy, yy], color=pc, linewidth=6 if POSTER else 3.5 if REPORT else 2, alpha=1.0 if j == 0 else 0.6, solid_capstyle="round")
                 ax.plot(mean, yy, marker=marker, markersize=20 if POSTER else 14 if REPORT else 9, color=pc, markeredgecolor="white", markeredgewidth=2,
                         alpha=1.0 if j == 0 else 0.6)
-                if (POSTER or REPORT) and (lo > 0 or hi < 0):  # label only effects whose CI excludes 0
+                if (POSTER or REPORT) and (lo > 0 or hi < 0):
                     ax.text(hi + 1.2, yy, f"{mean:+.0f}", va="center", ha="left", fontsize=plt.rcParams["font.size"] - 2,
                             fontweight="bold", color=INK)
         ax.axvline(0, color=MUTED, linewidth=1.2)

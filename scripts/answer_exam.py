@@ -30,7 +30,7 @@ Rules:
 """
 
 
-MAX_IMAGES = int(os.getenv("MAX_IMAGES", "16"))  # some Swiss AI endpoints (e.g. Mistral Small) accept at most 16
+MAX_IMAGES = int(os.getenv("MAX_IMAGES", "16"))
 
 
 def page_images(pdf: Path, dpi: int, max_images: int = MAX_IMAGES) -> list[dict]:
@@ -98,7 +98,6 @@ def main():
         content = [{"type": "text", "text": "The exam pages follow as images."}] + page_images(args.exam, args.dpi)
 
     start = time.monotonic()
-    # Stream: Swiss AI's gateway cuts long non-streaming requests (504).
     pieces, finish_reason, usage, reported_model = [], None, None, None
     for chunk in client.chat.completions.create(model=args.model, max_tokens=args.max_tokens, stream=True,
                                                 stream_options={"include_usage": True},

@@ -33,7 +33,6 @@ def main():
     if not kept:
         raise SystemExit("no item was kept by the redo: nothing to restore")
 
-    # 1. meta
     meta_f = d / "solution_merged.meta.json"
     meta = json.loads(meta_f.read_text(encoding="utf-8"))
     for lab, v in kept.items():
@@ -45,7 +44,6 @@ def main():
     meta["redo_utc"] = datetime.now(timezone.utc).isoformat()
     meta_f.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n")
 
-    # 2. merged key, rebuilt in exam order
     lines = [f"Reference key (merged) for {report.get('source_exam')}",
              "Drafted independently by Qwen3.5-397B and Kimi K3.1 Pro and cross-checked item by item; disputed items",
              "went to a blind reconciliation (Kimi) and then a blind tie-break (Gemma 4, 2 of 3 votes); items still",
@@ -59,10 +57,6 @@ def main():
     (d / "solution_merged.md").write_text(md, encoding="utf-8", newline="\n")
     render_pdf(md, f"Reference key (merged): {ws.name}", d / "solution_merged.pdf")
 
-    # 3. workspace
-    sheets = {p.stem for p in (ws / "RawExams").glob("*.pdf")}
-    graded = {ev.name: sorted(p.stem for p in ev.glob("*.json") if p.stem in sheets)
-              for ev in sorted(ws.glob("evals_*")) if ev.name[6:] in JUDGES}
     for ev in sorted(ws.glob("evals_*")):
         dest = ws / "_stale_grades" / f"{ev.name}__pre_redo"
         dest.parent.mkdir(parents=True, exist_ok=True)

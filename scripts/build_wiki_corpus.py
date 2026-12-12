@@ -23,8 +23,6 @@ OUT = ROOT / "data/corpus/wikipedia_bio"
 EMBED_MODEL = "RCP-AIaaS/Qwen/Qwen3-Embedding-8B"
 UA = "P11-DSL-ETH-exam-benchmark/1.0 (student research project; offline corpus build)"
 API = {"en": "https://en.wikipedia.org/w/api.php", "de": "https://de.wikipedia.org/w/api.php"}
-# Seed categories matching the official benchmark courses (Cellular Biochemistry, Proteins and Lipids,
-# Concepts in Modern Genetics, Systembiologie).
 CATS = {
     "en": ["Biochemistry", "Cell biology", "Molecular biology", "Genetics", "Proteins", "Protein structure", "Lipids",
            "Lipid metabolism", "Membrane biology", "Signal transduction", "Gene expression", "Systems biology"],
@@ -36,11 +34,11 @@ CATS = {
 def api(lang: str, **params) -> dict:
     params.update(format="json", formatversion="2")
     url = API[lang] + "?" + urllib.parse.urlencode(params)
-    for attempt in range(60):  # rides out ~1 h of lost connection or throttling
+    for attempt in range(60):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": UA})
             with urllib.request.urlopen(req, timeout=60) as r:
-                time.sleep(0.15)  # polite: well under Wikimedia's limits
+                time.sleep(0.15)
                 return json.loads(r.read().decode("utf-8"))
         except Exception as err:  # noqa: BLE001 - network hiccup or 429: back off and retry
             wait = min(60, 5 * (attempt + 1))
@@ -97,7 +95,6 @@ def main():
             got = members(lang, c, args.depth, seen_cats)
             print(f"{lang} {c}: {len(got)} articles", flush=True)
             allp |= got
-        # random sample with a fixed seed (alphabetical cut-offs would skew topics); same seed -> same snapshot list
         ordered = sorted(allp)
         titles[lang] = sorted(random.Random(0).sample(ordered, min(args.max_articles, len(ordered))))
         print(f"{lang}: {len(allp)} unique articles (keeping {len(titles[lang])})", flush=True)

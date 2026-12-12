@@ -18,7 +18,6 @@ LOCK_UN = 8
 
 
 def flock(fd, operation):
-    # Lock the first byte of the file; position must be at 0 for lock and unlock.
     os.lseek(fd, 0, os.SEEK_SET)
     if operation & LOCK_UN:
         try:

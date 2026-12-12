@@ -13,7 +13,7 @@ from openai import OpenAI
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from answer_exam import page_images  # noqa: E402
-from cross_check_keys import ask_json, by_item  # noqa: E402
+from cross_check_keys import ask_json  # noqa: E402
 from harness import problem_groups  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -41,7 +41,6 @@ def check(client, ws: Path) -> str:
     pts = {it["rubric_item"]: it["max_points"] for g in groups for _, its in g for it in its}
     done = json.loads(out_f.read_text(encoding="utf-8")) if out_f.exists() else {}
     images = page_images(exam, 150)
-    # one item per request (2026-11-24: Gemma mislabelled items and broke JSON on multi-item requests)
     for g in groups:
         for it in [it for _, x in g for it in x]:
             lab = it["rubric_item"]
@@ -52,18 +51,17 @@ def check(client, ws: Path) -> str:
             try:
                 r = ask_json(client, CHECKER, [{"role": "system", "content": PROMPT}, {"role": "user", "content":
                              [{"type": "text", "text": "The exam pages follow as images."}] + images + [{"type": "text", "text": text}]}],
-                             max_tokens=4000)  # 2026-11-25: Gemma rambled to 20k+ chars and got cut off
+                             max_tokens=4000)
             except (SystemExit, Exception) as err:  # noqa: BLE001  (a timeout skips the item, not the exam)
                 print(f"  item {lab}: {str(err)[:100]}", flush=True)
                 r = {}
             got = (r.get("items") or [r])[0] if isinstance(r, dict) else {}
-            # 2026-11-25: Gemma sometimes answers with true/false, null or another key name
             raw = next((got[k] for k in got if k.lower().startswith(("contradict", "verdict", "answer"))), "missing")
             raw = {True: "yes", False: "no", None: "missing"}.get(raw, raw) if isinstance(raw, (bool, type(None))) else raw
             raw = str(raw).strip().lower()
             raw = "yes" if raw.startswith("yes") else "no" if raw.startswith("no") and raw != "none" else raw
             if raw not in ("yes", "no") and got:
-                print(f"  item {lab}: no verdict, reply keys {sorted(got)[:6]}", flush=True)  # key names only
+                print(f"  item {lab}: no verdict, reply keys {sorted(got)[:6]}", flush=True)
             done[lab] = {"contradiction": raw,
                          "reason": got.get("reason", ""), "compare": verdicts[lab]["compare"]}
             out_f.write_text(json.dumps(done, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n")

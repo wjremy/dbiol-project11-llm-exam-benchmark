@@ -8,9 +8,7 @@ from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-# Models that are no longer test-takers (decision 2026-11-05: GLM-5.3 drafts keys instead). Their old results stay
-# on disk but are left out of the table unless --include-retired is given.
-RETIRED: tuple[str, ...] = ()  # GLM-5.3-Flash is a test-taker again (2026-11-21 restart)
+RETIRED: tuple[str, ...] = ()
 
 
 def subject(ws: str) -> str:
@@ -21,13 +19,13 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--split", default="tuning", help="a key of benchmark/splits.json, e.g. tuning, heldout, bio_tuning, bio_heldout")
     ap.add_argument("--judge", nargs="+", default=["qwen38"],
-                    help="one or more judge runs; with several, each submission's % is averaged over the runs that graded it")
+                    help="one or more judge runs; with several, each submission's %% is averaged over the runs that graded it")
     ap.add_argument("--out", type=Path)
     ap.add_argument("--include-retired", action="store_true", help=f"also show retired test-takers {RETIRED}")
     args = ap.parse_args()
     exams = json.loads((ROOT / "benchmark/splits.json").read_text(encoding="utf-8"))[args.split]
 
-    runs = defaultdict(lambda: defaultdict(list))  # model -> exam -> [% per judge run]
+    runs = defaultdict(lambda: defaultdict(list))
     flags = defaultdict(int)
     samples = defaultdict(set)
     for e in exams:
@@ -35,14 +33,14 @@ def main():
             for f in sorted((ROOT / "data/workspaces" / e / f"evals_{j}").glob("*.json")):
                 r = json.loads(f.read_text(encoding="utf-8"))
                 got = sum(g["awarded_points"] for g in r["grades"]); mx = sum(g["max_points"] for g in r["grades"])
-                key = re.sub(r"_s\d+$", "", f.stem)  # samples of the same model+strategy are averaged
+                key = re.sub(r"_s\d+$", "", f.stem)
                 if not args.include_retired and key.split("__")[0] in RETIRED:
                     continue
                 runs[key][e].append(100 * got / mx)
                 samples[key].add(f.stem)
                 flags[key] += bool(r.get("human_review_recommended"))
     pct = {m: {e: sum(v) / len(v) for e, v in by.items()} for m, by in runs.items()}
-    nruns = {m: min(len(v) for v in by.values()) for m, by in runs.items()}  # judge runs x samples, per exam (min)
+    nruns = {m: min(len(v) for v in by.values()) for m, by in runs.items()}
     if not pct:
         raise SystemExit("No results yet")
 

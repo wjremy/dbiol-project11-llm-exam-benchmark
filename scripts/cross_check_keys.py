@@ -16,15 +16,15 @@ from openai import OpenAI
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from answer_exam import page_images, render_pdf  # noqa: E402
-from harness import problem_groups, stream  # noqa: E402  (stream waits out rate limits and outages)
+from harness import problem_groups, stream  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 WS = ROOT / "data/workspaces"
-KIMI = "RCP-AIaaS/moonshotai/Kimi-K3.1-Pro"  # 2026-11-24: Kimi K2.7-Code was removed from Swiss AI (503 since 11-21)
+KIMI = "RCP-AIaaS/moonshotai/Kimi-K3.1-Pro"
 ALIGNER = "SwissAI-Research/Qwen/Qwen3.8-27B"
 FIRST = "RCP-AIaaS/Qwen/Qwen3.5-397B-A17B"
-RESOLVER = KIMI  # resolves disputed items, blind to which key is its own
-TIEBREAK = "CSCS-Inference/google/gemma-4-31B-it"  # third family; breaks Qwen-vs-Kimi ties, blind
+RESOLVER = KIMI
+TIEBREAK = "CSCS-Inference/google/gemma-4-31B-it"
 
 DRAFT = """You write the reference answer key (model solution) for part of a university exam, as the examiner would.
 The exam pages follow as images. For EACH listed item give: the correct expected answer, the key points a grader
@@ -77,7 +77,7 @@ def unblind(label: str, verdict: str) -> str:
 def ask_json(client, model, messages, max_tokens=64000) -> dict:
     """Ask for JSON; one retry with a reminder if the reply does not parse."""
     for attempt in (1, 2):
-        for empty in range(3):  # an empty or cut-off stream (seen 2026-11-24): retry before giving up
+        for empty in range(3):
             try:
                 text, _ = stream(client, model, messages, max_tokens)
                 break
@@ -122,7 +122,6 @@ def cross_check(client, ws: Path) -> dict:
     images = page_images(exam, 150)
     content = lambda txt: [{"type": "text", "text": "The exam pages follow as images."}] + images + [{"type": "text", "text": txt}]
 
-    # 1. Kimi's independent draft, one problem group per request
     f_b = d / "solution_kimi_draft.json"
     b = json.loads(f_b.read_text(encoding="utf-8")) if f_b.exists() else {}
     for g in groups:
@@ -137,7 +136,6 @@ def cross_check(client, ws: Path) -> dict:
                                     f"Points: {got.get('points', '')}").strip()
         save(f_b, b)
 
-    # 2. Qwen3.5's existing draft, split into the same items (verbatim, text only)
     f_a = d / "solution_qwen_items.json"
     if f_a.exists():
         a = json.loads(f_a.read_text(encoding="utf-8"))
@@ -148,10 +146,8 @@ def cross_check(client, ws: Path) -> dict:
         a = {it["rubric_item"]: str(r.get(it["rubric_item"], {}).get("answer", "")) for it in items}
         save(f_a, a)
 
-    # 3. compare (Kimi) and 4. resolve disagreements (Kimi, blind to authorship; 2026-11-24 team decision)
     f_v = d / "solution_merged.meta.json"
     verdicts = json.loads(f_v.read_text(encoding="utf-8")).get("items", {}) if f_v.exists() else {}
-    # items resolved under the old rule (Qwen3.5 as resolver) are redone with the current resolver
     verdicts = {k: v for k, v in verdicts.items() if v.get("resolve") is None or v.get("resolver") == RESOLVER}
     for g in groups:
         its = [it for _, x in g for it in x if it["rubric_item"] not in verdicts]
@@ -167,12 +163,12 @@ def cross_check(client, ws: Path) -> dict:
         if disputed:
             try:
                 res = resolve(disputed)
-            except SystemExit:  # long requests can get cut off (2026-11-24): fall back to one item per request
+            except SystemExit:
                 for it in disputed:
                     try:
                         res.update(resolve([it]))
                     except SystemExit:
-                        unresolved.add(it["rubric_item"])  # not saved: a rerun retries it (never dropped for an error)
+                        unresolved.add(it["rubric_item"])
                         print(f"  item {it['rubric_item']}: resolve failed, left open for a rerun", flush=True)
         for it in its:
             lab = it["rubric_item"]
@@ -182,16 +178,12 @@ def cross_check(client, ws: Path) -> dict:
             if v1 in ("agree", "partial"):
                 verdicts[lab] = {"compare": v1, "resolve": None, "kept": True, "answer": cmp_[lab].get("merged") or a[lab]}
             else:
-                # Kimi wrote key B, so the item is kept only if Kimi (blind) accepts Qwen's key A or both:
-                # then both models accept the answer. Kimi preferring its own key B, or unsure -> dropped.
                 v2 = unblind(lab, str(res.get(lab, {}).get("verdict", "missing")))
                 keep = v2 in ("a", "both")
                 ans = res.get(lab, {}).get("final_answer") or (a[lab] if v2 == "a" else f"{a[lab]}\nAlso acceptable: {b[lab]}")
                 verdicts[lab] = {"compare": v1, "resolve": v2, "resolver": RESOLVER, "kept": keep, "answer": ans if keep else ""}
         save(f_v, {"items": verdicts})
 
-    # 4a. items the contradiction check (check_merged_keys.py, Gemma) flagged as self-contradicting are treated as
-    # disputed: blind resolve (Kimi) now, then the tie-break below (2026-11-25). Flag file is read by script only.
     f_c = d / "solution_merged.contradictions.json"
     flags = json.loads(f_c.read_text(encoding="utf-8")) if f_c.exists() else {}
     for it in items:
@@ -213,9 +205,6 @@ def cross_check(client, ws: Path) -> dict:
         save(f_v, {"items": verdicts})
         print(f"  item {lab}: flagged contradiction -> resolve {v2}", flush=True)
 
-    # 4b. tie-break (Gemma 4, third model family, blind X/Y, one item per request; 2026-11-24 team decision):
-    # Qwen backs A (its draft), Kimi backs B (it chose B or was unsure); Gemma's pick decides by 2 of 3.
-    # Gemma "both" -> both acceptable; "unsure" -> stays dropped. Errors leave the item open for a rerun.
     for it in items:
         lab = it["rubric_item"]
         v = verdicts.get(lab)
@@ -238,7 +227,6 @@ def cross_check(client, ws: Path) -> dict:
     if missing:
         raise SystemExit(f"{len(missing)} item(s) still open after errors; rerun to finish them")
 
-    # 5. merged key (kept items only) + meta
     lines = [f"Reference key (merged) for {report.get('source_exam')}",
              "Drafted independently by Qwen3.5-397B and Kimi K3.1 Pro and cross-checked item by item; disputed items",
              "went to a blind reconciliation (Kimi) and then a blind tie-break (Gemma 4, 2 of 3 votes); items still",

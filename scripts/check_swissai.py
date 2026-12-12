@@ -44,7 +44,7 @@ def main():
 
     pdf_part = {"type": "input_file", "filename": "rubric.pdf",
                 "file_data": "data:application/pdf;base64," + base64.b64encode(DEMO_PDF.read_bytes()).decode()} \
-        if DEMO_PDF.exists() else None  # toolkit not checked out: skip the PDF test
+        if DEMO_PDF.exists() else None
     for wanted in args.model or DEFAULT_MODELS:
         model = resolve(wanted, models)
         print(f"\n== {wanted} -> {model or 'NOT FOUND'}")

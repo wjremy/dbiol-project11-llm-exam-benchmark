@@ -12,7 +12,7 @@ from dotenv import load_dotenv
 from openai import OpenAI
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from harness import stream  # noqa: E402  (waits out rate limits and outages)
+from harness import stream  # noqa: E402
 from run_batch import WS, exam_pdf  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent

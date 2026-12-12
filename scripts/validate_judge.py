@@ -7,7 +7,6 @@ import hashlib
 import json
 import os
 import random
-import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -100,10 +99,8 @@ def make(ws: Path, client, gen_model: str, n_gold: int) -> str:
         raw_f.write_text(json.dumps(raw, ensure_ascii=False, indent=1), encoding="utf-8")
     ok = [i for i in ids if i in raw]
     labels = {}
-    # blank
     labels["val_blank"] = {i: 0.0 for i in ids}
     render_pdf(sheet_text(items, {}), "Answer sheet", out / "val_blank.pdf")
-    # swap: each item gets another item's correct answer (derangement over items with a generated answer)
     if len(ok) >= 2:
         rng = seed(ws.name, "swap")
         while True:
@@ -114,7 +111,6 @@ def make(ws: Path, client, gen_model: str, n_gold: int) -> str:
         ans = {a: raw[b]["correct"] for a, b in zip(ok, perm)}
         labels["val_swap"] = {i: 0.0 for i in ok}
         render_pdf(sheet_text(items, ans), "Answer sheet", out / "val_swap.pdf")
-    # gold sheets
     by_id = {it["rubric_item"]: it for it in items}
     for n in range(1, n_gold + 1):
         rng = seed(ws.name, "gold", n)
@@ -166,7 +162,7 @@ def cls(points: float, mx: float) -> int:
 
 
 def report(exams: list[str], judge: str, splits: dict[str, str]) -> None:
-    rows = []  # (split, exam, sheet, expected %, awarded %)
+    rows = []
     conf = [[0] * 3 for _ in range(3)]
     item_err = []
     for e in exams:
