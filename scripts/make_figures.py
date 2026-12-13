@@ -163,6 +163,89 @@ def fig_effect(data, strategies, name, title, note):
     save(fig, name)
 
 
+ROW_NAMES = {"pq_prompt": "Prompting", "pq_revision": "Self-revision", "pq_parallel": "Parallel", "pq_debate": "Debate",
+             "pq_mixture": "Mixture", "pq_textbook": "Textbook", "pq_wiki": "Wikipedia"}
+
+
+def harness_stats(data, models):
+    """{model: [(tuning, held-out) per harness]}, each (mean, lo, hi) or None."""
+    out = {}
+    for m, _, _ in models:
+        rows = []
+        for s, _ in HARNESSES:
+            pair = []
+            for split, _, _ in SPLITS:
+                S, exams = data[split][m]
+                r = (diff_ci(S, "pq_mixture", exams, base=data[split][partner(m)][0]) if s == VS_PARTNER
+                     else diff_ci(S, s, exams))
+                pair.append(r[:3] if r else None)
+            rows.append(pair)
+        out[m] = rows
+    return out
+
+
+def draw_harness(stats, name="fig2_harness_effect"):
+    """Poster (weak models stacked) or report (all models side by side) version of the harness figure."""
+    from matplotlib.lines import Line2D
+    models = [x for x in MODELS if x[0] in stats]
+    colour = {k: c for k, _, c in MODELS}
+    pr = [s for s, _ in HARNESSES].index(VS_PARTNER)
+    rows = [ROW_NAMES.get(s, "vs. DeepSeek alone" if POSTER else "vs. partner alone") for s, _ in HARNESSES]
+    n = len(rows)
+    z = dict(lw=7, ms=17, lab=27, title=34, font=30) if POSTER else dict(lw=5, ms=12, lab=20, title=22, font=22)
+    fmt = lambda v: ("+" if v > 0 else "−") + str(int(abs(v) + 0.5))  # noqa: E731
+    with plt.rc_context({"font.size": z["font"]}):
+        fig, axes = (plt.subplots(len(models), 1, figsize=(13, 12), sharex=True) if POSTER
+                     else plt.subplots(1, len(models), figsize=(20, 9), sharey=True))
+        for ax, (m, label, col) in zip(axes, models):
+            pcol = colour[partner(m)]
+            ax.axhspan(n - 1 - pr - 0.5, n - 1 - pr + 0.5, color="#e6f0f8" if POSTER else "#eef2f5", zorder=0, linewidth=0)
+            for k, pair in enumerate(stats[m]):
+                y = n - 1 - k
+                c = pcol if k == pr else col
+                for j, r in enumerate(pair):
+                    if r is None:
+                        continue
+                    yy = y + (0.19 if j == 0 else -0.19)
+                    ax.plot(r[1:], [yy, yy], color=c, linewidth=z["lw"], alpha=1.0 if j == 0 else 0.55,
+                            solid_capstyle="round", zorder=2)
+                    ax.plot(r[0], yy, marker="o" if j == 0 else "D", markersize=z["ms"], color=c, markeredgecolor="white",
+                            markeredgewidth=2, alpha=1.0 if j == 0 else 0.8, zorder=3)
+                sig = [r for r in pair if r and (r[1] > 0 or r[2] < 0)]
+                if sig:
+                    pos = sig[0][0] > 0
+                    x = max(r[2] for r in (pair if len(sig) == 2 else sig) if r) + 1.5 if pos else 2
+                    yy = y if len(sig) == 2 else y + (0.19 if pair[0] in sig else -0.19)
+                    ax.text(x, yy, ", ".join(fmt(r[0]) for r in sig), va="center", ha="left", fontsize=z["lab"],
+                            fontweight="bold", color=c if k == pr else INK)
+            ax.axvline(0, color=MUTED, linewidth=1.5, zorder=1)
+            ax.xaxis.grid(True, color=GRID, linewidth=1)
+            ax.set_axisbelow(True)
+            ax.set_title(label, color=col, fontsize=z["title"], fontweight="bold", loc="left")
+            ax.tick_params(axis="y", length=0)
+            ax.set_ylim(-0.6, n - 0.4)
+            ax.set_xlim(-48, 52)
+            ax.set_xticks([-40, -20, 0, 20, 40] if POSTER else [-40, 0, 40])
+            ax.spines["left"].set_visible(False)
+        for ax in (axes if POSTER else axes[:1]):
+            ax.set_yticks(range(n), list(reversed(rows)))
+            if POSTER:
+                ax.get_yticklabels()[n - 1 - pr].set_color(colour[MODELS[0][0]])
+        h = [Line2D([], [], color=MUTED, marker="o", markersize=z["ms"], linewidth=z["lw"] - 1, label="tuning (10 exams)"),
+             Line2D([], [], color=MUTED, marker="D", markersize=z["ms"] - 2, linewidth=z["lw"] - 1, alpha=0.55,
+                    label="held-out (4 exams)")]
+        if POSTER:
+            axes[-1].set_xlabel("Change in score (points)", color=INK)
+            fig.legend(handles=h, frameon=False, loc="lower center", ncol=2, bbox_to_anchor=(0.5, 1.0), fontsize=z["lab"],
+                       handlelength=1.6, columnspacing=1.2, handletextpad=0.5)
+            fig.tight_layout(h_pad=1.0)
+        else:
+            fig.supxlabel("Change in score (points)", color=INK, y=0.04)
+            fig.legend(handles=h, frameon=False, loc="lower center", ncol=2, bbox_to_anchor=(0.55, -0.06))
+            fig.tight_layout(w_pad=2.5)
+        save(fig, name)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--judge", nargs="+", default=["qwen38"])
@@ -178,8 +261,11 @@ def main():
     splits = json.loads((ROOT / "benchmark/splits.json").read_text(encoding="utf-8"))
     data = {sp: {m: (scores(splits[sp], args.judge, m), splits[sp]) for m, _, _ in MODELS} for sp, _, _ in SPLITS}
     fig_scores(data)
-    fig_effect(data, HARNESSES, "fig2_harness_effect", "Effect of each harness on the score",
-               "Mixture shows the model the answer of DeepSeek (for DeepSeek: GLM). No textbook for Systembiologie.")
+    if POSTER or REPORT:
+        draw_harness(harness_stats(data, MODELS[2:] if POSTER else MODELS))
+    else:
+        fig_effect(data, HARNESSES, "fig2_harness_effect", "Effect of each harness on the score",
+                   "Mixture shows the model the answer of DeepSeek (for DeepSeek: GLM). No textbook for Systembiologie.")
     fig_effect(data, RETRIEVAL, "fig3_retrieval_pp", "Retrieval: one shared excerpt set per exam vs. excerpts per problem",
                "No textbook for Systembiologie.")
 
