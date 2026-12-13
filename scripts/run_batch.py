@@ -60,9 +60,7 @@ FAILED_PROBLEM = "(no answer: request failed)"
 
 
 def answered(ws: Path, name: str) -> bool:
-    """True if <name>.pdf exists with a usable answer sheet. Unusable sheets are moved aside so they are answered
-    again and regraded: empty ones (seen 2026-11-07: Gemma returned 1-5 characters and was graded 0%) to
-    RawExams/_empty/, and sheets with a failed problem request (2026-11-09: rate limits) to RawExams/_failed/."""
+    """True if <name>.pdf exists with a usable answer sheet; empty or failed sheets are moved aside and redone."""
     pdf = ws / "RawExams" / f"{name}.pdf"
     if not pdf.exists():
         return False

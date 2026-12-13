@@ -19,7 +19,7 @@ from cross_check_keys import (COMPARE, DRAFT, FIRST, KIMI, RESOLVE, TIEBREAK, RO
 
 
 def ask(client, model, messages) -> dict:
-    """ask_json with 3 tries on dropped connections (2026-12-07: Kimi stream cut off)."""
+    """ask_json with 3 tries on dropped connections."""
     for t in range(3):
         try:
             return ask_json(client, model, messages)

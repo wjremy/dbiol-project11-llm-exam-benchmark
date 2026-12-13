@@ -48,7 +48,7 @@ def main():
              "Drafted independently by Qwen3.5-397B and Kimi K3.1 Pro and cross-checked item by item; disputed items",
              "went to a blind reconciliation (Kimi) and then a blind tie-break (Gemma 4, 2 of 3 votes); items still",
              "without a majority were removed from grading. Items first dropped were redrafted once by the same",
-             "models (2026-12-07) and kept where they now reached a majority.", ""]
+             "models and kept where they now reached a majority.", ""]
     for it in full:
         v = meta["items"].get(it["rubric_item"])
         if v and v["kept"]:
